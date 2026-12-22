@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PhotoWorkbench — 统一本地照片工作台</title>
+<style>
+  :root {
+    --bg: #0c0f15;
+    --panel: #151a24;
+    --panel2: #1d2433;
+    --border: #2a3347;
+    --text: #e6ecf7;
+    --muted: #8b96ad;
+    --accent: #3b82f6;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --purple: #a855f7;
+    --teal: #14b8a6;
+    --sky: #0ea5e9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+
+  /* Unified Top Navigation */
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(12, 15, 21, 0.96);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; }
+  .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .nav-tab {
+    background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 16px; font-size: 14px; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; gap: 6px; transition: all .15s;
+  }
+  .nav-tab:hover { color: var(--text); border-color: var(--accent); }
+  .nav-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: none; animation: pulse 1.2s infinite; }
+  .dot.on { display: inline-block; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  .tab-panel { display: none; padding: 18px 20px 64px; }
+  .tab-panel.active { display: block; }
+  .narrow { max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .card h2 { margin: 0; font-size: 15px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .pill {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px;
+    background: rgba(34,197,94,.14); border: 1px solid rgba(34,197,94,.45); color: #86efac;
+  }
+
+  button, input, select {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer;
+  }
+  input[type="text"], input[type="password"], input[type="number"] { cursor: text; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.success { background: #16a34a; border-color: #22c55e; color: #fff; font-weight: 600; }
+  button.danger { background: #b91c1c; border-color: #ef4444; color: #fff; font-weight: 600; }
+  button.btn-trash { border-color: rgba(239,68,68,.55); color: #fca5a5; }
+  button.btn-trash:hover { background: rgba(239,68,68,.2); }
+  button.btn-keep { border-color: rgba(34,197,94,.55); color: #86efac; }
+  button.btn-keep:hover { background: rgba(34,197,94,.2); }
+  button.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .dev-item {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
+  }
+  .grid-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  .stat-box { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .stat-box .lbl { font-size: 12px; color: var(--muted); }
+  .stat-box .num { font-size: 20px; font-weight: 700; margin-top: 2px; }
+  .cfg-row { display: grid; grid-template-columns: 126px 1fr auto; gap: 8px; align-items: center; }
+  label.chk { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+
+  .bar-wrap { height: 9px; background: var(--bg); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--ok)); transition: width .25s; }
+  .log-box {
+    background: #080a0f; border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+    font-family: Consolas, monospace; font-size: 12px; color: #cbd5e1;
+    max-height: 165px; overflow-y: auto; white-space: pre-wrap; line-height: 1.5;
+  }
+  .handoff-banner {
+    display: none; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.55);
+    border-radius: 10px; padding: 10px 14px;
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); word-break: break-all; }
+  th { color: var(--muted); font-weight: 600; }
+  .tag { padding: 2px 6px; border-radius: 5px; font-size: 11px; font-weight: 600; display: inline-block; }
+  .t-photo { background: rgba(59,130,246,.22); color: #93c5fd; }
+  .t-video { background: rgba(245,158,11,.22); color: #fcd34d; }
+  .t-screenshot { background: rgba(239,68,68,.22); color: #fca5a5; }
+  .t-live_photo { background: rgba(168,85,247,.22); color: #d8b4fe; }
+
+  /* Tab 2: AI Triage Grid & Cards */
+  .triage-header {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .stats-pills { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .stat-pill { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 4px 9px; }
+  .stat-pill b { color: var(--text); }
+  .scan-drawer {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; display: none; flex-direction: column; gap: 8px;
+  }
+  .scan-drawer.open { display: flex; }
+
+  .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  .tgrid.compact { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .tcard {
+    background: var(--panel); border: 2px solid var(--border); border-radius: 10px;
+    overflow: hidden; display: flex; flex-direction: column; transition: transform .12s, border-color .12s;
+  }
+  .tcard:hover { transform: translateY(-2px); border-color: #4b5878; }
+  .tcard.dec-trash { border-color: var(--err); opacity: 0.72; }
+  .tcard.dec-keep { border-color: var(--ok); }
+  .thumb-wrap {
+    position: relative; background: #090b10; aspect-ratio: 3 / 4; overflow: hidden; cursor: zoom-in;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .tgrid.compact .thumb-wrap { aspect-ratio: 1 / 1; }
+  .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .badge-row { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; justify-content: space-between; pointer-events: none; }
+  .badge { font-size: 11px; padding: 2px 6px; border-radius: 5px; font-weight: 600; }
+  .b-A_trash { background: rgba(239,68,68,.9); color: #fff; }
+  .b-B_info { background: rgba(245,158,11,.9); color: #111; }
+  .b-C_social { background: rgba(168,85,247,.9); color: #fff; }
+  .b-D_memory { background: rgba(20,184,166,.9); color: #fff; }
+  .b-E_photo { background: rgba(14,165,233,.92); color: #fff; }
+  .score-badge { background: rgba(0,0,0,.72); color: #fde047; }
+  .dec-ribbon { position: absolute; bottom: 6px; right: 6px; font-size: 11px; padding: 2px 7px; border-radius: 5px; font-weight: 700; }
+  .dec-ribbon.trash { background: var(--err); color: #fff; }
+  .dec-ribbon.keep { background: var(--ok); color: #052e16; }
+  .tcard-body { padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .summary { font-size: 13px; font-weight: 600; line-height: 1.3; word-break: break-all; }
+  .reason { font-size: 11px; color: var(--muted); line-height: 1.35; }
+  .tgrid.compact .reason { display: none; }
+  .tcard-actions { display: flex; gap: 6px; padding: 6px 8px 8px; border-top: 1px solid rgba(255,255,255,.05); }
+  .tcard-actions button { flex: 1; padding: 5px 4px; font-size: 12px; }
+  .pager { margin-top: 20px; display: flex; justify-content: center; align-items: center; gap: 12px; }
+
+  /* Lightbox */
+  .modal {
+    display: none; position: fixed; inset: 0; z-index: 60;
+    background: rgba(5, 7, 11, 0.93); backdrop-filter: blur(8px); padding: 20px;
+  }
+  .modal.open { display: flex; gap: 20px; align-items: stretch; justify-content: center; }
+  .modal-img-pane { flex: 1; display: flex; align-items: center; justify-content: center; min-width: 0; }
+  .modal-img-pane img { max-width: 100%; max-height: 90vh; object-fit: contain; border-radius: 8px; }
+  .modal-side {
+    width: 360px; flex-shrink: 0; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 11px; overflow-y: auto;
+  }
+  .ocr-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px; font-size: 12px; color: #cbd5e1; max-height: 160px; overflow-y: auto; white-space: pre-wrap;
+  }
+  kbd { background: var(--panel2); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font-size: 11px; }
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 90;
+    background: #1e293b; border: 1px solid var(--accent); color: #fff;
+    padding: 10px 16px; border-radius: 10px; font-size: 13px; display: none; max-width: 500px; word-break: break-all;
+  }
+</style>
+</head>
+<body>
+
+<nav class="topbar">
+  <div class="brand">
+    <span>📸 PhotoWorkbench 照片工作台</span>
+    <span id="topModePill" class="pill">🔒 安全模式 · 删除一律进回收站</span>
+  </div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" data-tab="import"><span class="dot" id="dotImport"></span>📱 手机导入归档</button>
+    <button class="nav-tab" data-tab="triage"><span class="dot" id="dotTriage"></span>✨ AI 截图与杂图清理</button>
+    <button class="nav-tab" data-tab="resort"><span class="dot" id="dotResort"></span>🕒 真实日期重排</button>
+  </div>
+</nav>
+
+<!-- ===================== TAB 1: IPHONE / PHONE IMPORT ===================== -->
+<div id="tab-import" class="tab-panel active">
+  <div class="narrow">
+    <section class="card">
+      <h2>
+        <span>① 连接设备 / 选择来源</span>
+        <button id="btnRefreshDev" class="primary">🔄 刷新已连接手机</button>
+      </h2>
+      <div id="devList" style="display:flex;flex-direction:column;gap:8px;"><div class="muted">正在检测设备...</div></div>
+      <div class="muted">或从本地 DCIM / 读卡器文件夹提取：</div>
+      <div class="row">
+        <input type="text" id="localPath" style="flex:1;min-width:260px;" placeholder="例如：D:\DCIM 或手机备份文件夹" />
+        <button onclick="pickInto('localPath')">📂 选择文件夹</button>
+        <button id="btnScanLocal" class="primary">🔍 扫描此目录</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>② 全局归档目录与分流规则（三个模块共享）</span>
+        <button id="btnSaveCfg">💾 保存设置</button>
+      </h2>
+      <div class="cfg-row"><span class="muted">照片年份根目录</span><input type="text" id="cfgPhotoRoot" /><button onclick="pickInto('cfgPhotoRoot')">📂</button></div>
+      <div class="cfg-row"><span class="muted">截屏归档目录</span><input type="text" id="cfgScreenshotDir" /><button onclick="pickInto('cfgScreenshotDir')">📂</button></div>
+      <div class="cfg-row"><span class="muted">实况视频目录</span><input type="text" id="cfgLiveDir" /><button onclick="pickInto('cfgLiveDir')">📂</button></div>
+      <div class="row" style="gap:16px;">
+        <label class="chk"><input type="checkbox" id="cfgSepSS" checked /> 自动把 PNG/Screenshot 截屏分流到截屏目录</label>
+        <label class="chk"><input type="checkbox" id="cfgSkipAae" checked /> 忽略 .aae 文件</label>
+        <label class="chk"><input type="checkbox" id="cfgDedup" checked /> 自动防重（跳过已导入旧图）</label>
+        <span class="muted">实况 (.mov)：
+          <select id="cfgLiveMode">
+            <option value="dedicated">放「原况视频_LivePhotos」</option>
+            <option value="with_photo">与照片同年份</option>
+            <option value="skip">跳过不导入</option>
+          </select>
+        </span>
+      </div>
+      <div class="row" style="padding:8px 10px;border-radius:8px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.35);">
+        <label class="chk" style="color:#fca5a5;font-weight:600;">
+          <input type="checkbox" id="cfgDelSource" />
+          ⚠️ 归档校验落盘后，自动删除来源端原文件（iPhone 走原生 AFC 删除 / 本地目录进 Windows 回收站）
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>③ 扫描预览与一键归档</span>
+        <span id="planBadge" class="muted">尚未扫描</span>
+      </h2>
+      <div id="planBox" class="grid-stats" style="display:none;"></div>
+      <div id="folderHint" class="muted" style="display:none;"></div>
+      <div class="row">
+        <button id="btnStartImport" class="success" style="padding:9px 18px;font-size:14px;" disabled>🚀 一键提取并自动归档</button>
+        <button id="btnStopImport" class="danger" style="display:none;">⏹ 停止</button>
+        <span id="impMsg" class="muted"></span>
+      </div>
+      <div class="bar-wrap"><div id="impBar" class="bar-fill"></div></div>
+      <div id="handoffBanner" class="handoff-banner">
+        <span id="handoffText" style="font-size:13px;font-weight:600;"></span>
+        <button id="btnHandoffTriage" class="primary">✨ 立即去「AI 截图清理」分拣这批新截屏 →</button>
+      </div>
+      <div class="grid-stats">
+        <div class="stat-box"><div class="lbl">已归档照片</div><div class="num" id="stPhoto">0</div></div>
+        <div class="stat-box"><div class="lbl">已归档视频</div><div class="num" id="stVideo">0</div></div>
+        <div class="stat-box"><div class="lbl">已分流截屏</div><div class="num" id="stSS">0</div></div>
+        <div class="stat-box"><div class="lbl">已归档实况</div><div class="num" id="stLive">0</div></div>
+        <div class="stat-box"><div class="lbl">跳过重复</div><div class="num" id="stDup">0</div></div>
+        <div class="stat-box"><div class="lbl">已删源图</div><div class="num" id="stDel">0</div></div>
+        <div class="stat-box"><div class="lbl">失败</div><div class="num" id="stErr">0</div></div>
+      </div>
+      <div id="impLogBox" class="log-box">等待操作...</div>
+    </section>
+
+    <section class="card">
+      <h2><span>④ 最近导入记录</span><span id="histTotal" class="muted">共 0 条</span></h2>
+      <div style="max-height:220px;overflow-y:auto;">
+        <table>
+          <thead><tr><th>时间</th><th>分类</th><th>年份</th><th>原文件名</th><th>归档位置</th></tr></thead>
+          <tbody id="histBody"><tr><td colspan="5" class="muted">暂无记录</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- ===================== TAB 2: AI SCREENSHOT TRIAGE ===================== -->
+<div id="tab-triage" class="tab-panel">
+  <div class="triage-header">
+    <div class="row" style="justify-content:space-between;">
+      <div class="row">
+        <button id="btnToggleTriScan" class="primary">▶ 扫描设置 / 开始 AI 扫描</button>
+        <span class="muted">含第 5 桶 <b>E_实拍照片</b> 保护（扫 WeChat 或混合文件夹不误伤真照片）</span>
+      </div>
+      <div class="stats-pills" id="triStatsBar">加载中...</div>
+    </div>
+
+    <div id="triScanDrawer" class="scan-drawer">
+      <div class="row">
+        <input type="text" id="triScanPath" list="triPresetDirs" style="flex:1;min-width:260px;" placeholder="选择要 AI 分拣的目录" />
+        <datalist id="triPresetDirs">
+          <option value="C:\Users\10508\OneDrive\圖片\02_手机照片\手机截图与APP保存\手机截图"></option>
+          <option value="C:\Users\10508\OneDrive\圖片\02_手机照片\手机截图与APP保存\WeChat"></option>
+          <option value="C:\Users\10508\OneDrive\圖片\02_手机照片\手机截图与APP保存"></option>
+          <option value="C:\Users\10508\OneDrive\圖片\02_手机照片"></option>
+        </datalist>
+        <button onclick="pickInto('triScanPath')">📂 选择文件夹</button>
+        <select id="triProvider">
+          <option value="gemini" selected>Gemini 视觉模型（推荐，高精度）</option>
+          <option value="offline">离线模式（Windows 内置中文 OCR）</option>
+          <option value="openai">OpenAI 兼容（百炼 Qwen-VL / Ollama）</option>
+        </select>
+        <label class="muted" style="display:flex;align-items:center;gap:5px;">
+          张数上限(0=全部)<input type="number" id="triLimit" value="0" min="0" style="width:76px;" />
+        </label>
+        <button id="btnTriStart" class="success">开始扫描</button>
+        <button id="btnTriStop" class="danger" style="display:none;">停止</button>
+      </div>
+      <div id="triCloudOpts" class="row">
+        <input type="text" id="triModel" list="geminiModels" style="width:220px;" value="gemini-3.5-flash-lite" />
+        <datalist id="geminiModels">
+          <option value="gemini-3.5-flash-lite"></option>
+          <option value="gemini-flash-lite-latest"></option>
+          <option value="gemini-3.5-flash"></option>
+          <option value="gemini-flash-latest"></option>
+        </datalist>
+        <input type="password" id="triApiKey" style="width:250px;" placeholder="已配置默认 Key（留空直接使用）" />
+        <input type="text" id="triBaseUrl" style="flex:1;min-width:220px;display:none;" value="https://dashscope.aliyuncs.com/compatible-mode/v1" />
+        <label class="chk" style="font-size:12px;color:var(--muted);"><input type="checkbox" id="triUpgrade" /> 重跑之前离线分析的图</label>
+      </div>
+      <div class="row">
+        <div class="bar-wrap" style="flex:1;"><div id="triScanBar" class="bar-fill"></div></div>
+        <span id="triScanMsg" class="muted">空闲</span>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="row" id="triBucketTabs">
+        <button data-bucket="all" class="active">全部</button>
+        <button data-bucket="A_trash">A_高概率垃圾</button>
+        <button data-bucket="B_info">B_资讯与工具</button>
+        <button data-bucket="C_social">C_聊天与社交</button>
+        <button data-bucket="D_memory">D_生活纪念</button>
+        <button data-bucket="E_photo">E_实拍照片</button>
+      </div>
+      <select id="triDecFilter">
+        <option value="all">状态：全部</option>
+        <option value="pending">未决定</option>
+        <option value="trash">已标待清理</option>
+        <option value="keep">已标保留</option>
+      </select>
+      <select id="triSort">
+        <option value="score_asc">保留分 低→高（先清垃圾）</option>
+        <option value="score_desc">保留分 高→低（先看回忆）</option>
+        <option value="newest">最新优先</option>
+        <option value="largest">体积最大</option>
+      </select>
+      <input type="text" id="triSearch" style="min-width:180px;" placeholder="搜索摘要 / OCR / 文件名..." />
+      <button id="btnTriDensity">紧凑网格</button>
+      <button id="btnTriBatchTrash" class="btn-trash">本筛选标待清理</button>
+      <button id="btnTriBatchKeep" class="btn-keep">本筛选标保留</button>
+      <button id="btnTriRecycle" class="danger">🗑️ 待清理移入回收站</button>
+      <button id="btnTriBuckets" class="primary">📁 按分桶整理</button>
+      <button id="btnTriExport">导出 CSV</button>
+    </div>
+  </div>
+
+  <div id="triGrid" class="tgrid"></div>
+  <div id="triPager" class="pager"></div>
+</div>
+
+<!-- ===================== TAB 3: TRUE-DATE RE-SORT ===================== -->
+<div id="tab-resort" class="tab-panel">
+  <div class="narrow">
+    <section class="card">
+      <h2>
+        <span>🕒 按真实拍摄 / 创建媒体日期重排已有年份文件夹</span>
+        <span class="muted">支持 MOV/MP4/HEIC/DNG/JPG/LIVP</span>
+      </h2>
+      <div class="muted">通过 PyAV (FFmpeg) 与 EXIF 精准读取视频「创建媒体日期」和照片「拍摄日期」，仅移动年份确实错位的文件，自动跳过非年份文件夹（如自定义相册、截图）。</div>
+      <div class="row">
+        <input type="text" id="resortRoot" list="resortPresets" style="flex:1;min-width:280px;" value="C:\Users\10508\OneDrive\圖片\02_手机照片" />
+        <datalist id="resortPresets">
+          <option value="C:\Users\10508\OneDrive\圖片\02_手机照片"></option>
+          <option value="C:\Users\10508\OneDrive\圖片\01_相机原片"></option>
+        </datalist>
+        <button onclick="pickInto('resortRoot')">📂 选择文件夹</button>
+        <button id="btnResortScan" class="primary">🔍 只读扫描检查错位年份</button>
+        <button id="btnResortApply" class="success" disabled>🚀 一键按真实日期归位</button>
+        <button id="btnResortStop" class="danger" style="display:none;">⏹ 停止</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="cfgSyncMtime" checked /> 归位时顺手把文件「修改日期 (mtime)」修正为真实拍摄/创建媒体日期</label>
+      <div class="bar-wrap"><div id="resortBar" class="bar-fill"></div></div>
+      <div id="resortMsg" class="muted">尚未扫描</div>
+      <div id="resortTrans" class="row" style="display:none;"></div>
+      <div id="resortTableWrap" style="display:none;max-height:320px;overflow-y:auto;">
+        <table>
+          <thead><tr><th>原年份</th><th>→ 真实年份</th><th>真实拍摄/媒体时间</th><th>来源字段</th><th>文件名</th></tr></thead>
+          <tbody id="resortBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- ===================== LIGHTBOX MODAL (TAB 2) ===================== -->
+<div id="modal" class="modal">
+  <div class="modal-img-pane"><img id="modalImg" src="" alt="preview" /></div>
+  <div class="modal-side">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong id="modalTitle" style="font-size:15px;">详情</strong>
+      <button onclick="closeModal()">关闭 (Esc)</button>
+    </div>
+    <div id="modalBadges" class="row"></div>
+    <div id="modalSummary" style="font-size:14px;font-weight:600;"></div>
+    <div id="modalReason" class="muted"></div>
+    <div id="modalMeta" class="muted" style="word-break:break-all;"></div>
+    <div class="row">
+      <button class="btn-trash" style="flex:1" onclick="modalDecide('trash')">✕ 待清理 (A/←)</button>
+      <button class="btn-keep" style="flex:1" onclick="modalDecide('keep')">✓ 保留 (D/→)</button>
+    </div>
+    <button class="danger" onclick="modalRecycleNow()">🗑️ 立刻移此图入回收站</button>
+    <div class="row">
+      <button onclick="modalBucket('A_trash')">A垃圾(1)</button>
+      <button onclick="modalBucket('B_info')">B资讯(2)</button>
+      <button onclick="modalBucket('C_social')">C社交(3)</button>
+      <button onclick="modalBucket('D_memory')">D纪念(4)</button>
+      <button onclick="modalBucket('E_photo')">E实拍(5)</button>
+    </div>
+    <div>
+      <div class="muted" style="margin-bottom:4px;">OCR 文字：</div>
+      <div id="modalOcr" class="ocr-box"></div>
+    </div>
+    <div class="muted" style="margin-top:auto;border-top:1px solid var(--border);padding-top:8px;line-height:1.7;">
+      快捷键：<kbd>A</kbd>/<kbd>←</kbd> 待清理 · <kbd>D</kbd>/<kbd>→</kbd> 保留 · <kbd>S</kbd>/<kbd>↓</kbd> 跳过 ·
+      <kbd>1</kbd>-<kbd>5</kbd> 改分桶 · <kbd>Z</kbd> 撤销 · <kbd>Esc</kbd> 退出
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+// ==================== SHARED UTILITIES ====================
+async function apiGet(u) { return (await fetch(u, { cache: "no-store" })).json(); }
+async function apiPost(u, b) {
+  return (await fetch(u, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}),
+  })).json();
+}
+function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+function showToast(msg, ms = 3600) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.style.display = "block";
+  clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = "none"; }, ms);
+}
+async function pickInto(id) {
+  const inp = document.getElementById(id);
+  const res = await apiPost("/api/pick_folder", { initial: inp.value.trim() });
+  if (res.ok && res.path) inp.value = res.path;
+}
+
+let activeTab = "import";
+function switchTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll(".nav-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === `tab-${tab}`));
+  if (tab === "triage") { triFetchStats(); triFetchItems(false); }
+}
+document.querySelectorAll(".nav-tab").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+
+// ==================== CONFIG ====================
+async function loadSharedConfig() {
+  const c = await apiGet("/api/config");
+  document.getElementById("cfgPhotoRoot").value = c.photo_root || "";
+  document.getElementById("cfgScreenshotDir").value = c.screenshot_dir || "";
+  document.getElementById("cfgLiveDir").value = c.livephoto_dir || "";
+  document.getElementById("cfgSepSS").checked = !!c.separate_screenshots;
+  document.getElementById("cfgSkipAae").checked = !!c.skip_aae;
+  document.getElementById("cfgDedup").checked = !!c.dedup_target;
+  document.getElementById("cfgLiveMode").value = c.livephoto_mode || "dedicated";
+  document.getElementById("cfgDelSource").checked = !!c.delete_source_after_import;
+  syncTopPill();
+
+  // Sync Tab 2 & Tab 3 defaults from shared config
+  if (!document.getElementById("triScanPath").value) {
+    document.getElementById("triScanPath").value = c.screenshot_dir || "";
+  }
+  document.getElementById("triProvider").value = c.default_provider || "gemini";
+  document.getElementById("triModel").value = c.default_gemini_model || "gemini-3.5-flash-lite";
+  if (c.has_gemini_key) document.getElementById("triApiKey").placeholder = "已配置默认 Key（留空直接使用）";
+  syncTriProviderUi();
+}
+
+function syncTopPill() {
+  const pill = document.getElementById("topModePill");
+  if (document.getElementById("cfgDelSource").checked) {
+    pill.textContent = "⚠️ 导入后自动删除来源原图已开启";
+    pill.style.background = "rgba(239,68,68,.16)";
+    pill.style.borderColor = "rgba(239,68,68,.55)";
+    pill.style.color = "#fca5a5";
+  } else {
+    pill.textContent = "🔒 安全模式 · 删除一律进回收站";
+    pill.style.background = "rgba(34,197,94,.14)";
+    pill.style.borderColor = "rgba(34,197,94,.45)";
+    pill.style.color = "#86efac";
+  }
+}
+
+async function saveSharedConfig(silent = false) {
+  const ssDir = document.getElementById("cfgScreenshotDir").value.trim();
+  await apiPost("/api/config", {
+    photo_root: document.getElementById("cfgPhotoRoot").value.trim(),
+    screenshot_dir: ssDir,
+    livephoto_dir: document.getElementById("cfgLiveDir").value.trim(),
+    separate_screenshots: document.getElementById("cfgSepSS").checked,
+    skip_aae: document.getElementById("cfgSkipAae").checked,
+    dedup_target: document.getElementById("cfgDedup").checked,
+    livephoto_mode: document.getElementById("cfgLiveMode").value,
+    delete_source_after_import: document.getElementById("cfgDelSource").checked,
+  });
+  if (ssDir) document.getElementById("triScanPath").value = ssDir;
+  syncTopPill();
+  if (!silent) showToast("全局路径与规则已保存，三个模块已同步！");
+}
+document.getElementById("btnSaveCfg").addEventListener("click", () => saveSharedConfig(false));
+document.getElementById("cfgDelSource").addEventListener("change", syncTopPill);
+
+// ==================== TAB 1: IPHONE / PHONE IMPORT ====================
+let impPoll = null, impWasRunning = false;
+
+async function refreshDevices() {
+  const box = document.getElementById("devList");
+  box.innerHTML = `<div class="muted">正在检测 USB 设备...</div>`;
+  const res = await apiGet("/api/devices");
+  const devs = res.devices || [];
+  if (!devs.length) {
+    box.innerHTML = `<div class="dev-item"><div><b>未检测到已连接的 iPhone / USB 手机</b><div class="muted">请插上数据线并解锁手机，再点右上角「刷新已连接手机」</div></div></div>`;
+    return;
+  }
+  box.innerHTML = devs.map((d, idx) => {
+    const badge = d.mode === "afc"
+      ? `<span class="tag t-photo" style="margin-left:6px;">⚡ 苹果原生 AFC 极速通道</span>`
+      : `<span class="tag t-video" style="margin-left:6px;">MTP 模式</span>`;
+    const sub = d.note || (d.dcim_entries > 0 ? `已识别 DCIM（含 ${d.dcim_entries} 个相册子目录）` : "已连接，点击右侧扫描");
+    return `
+      <div class="dev-item">
+        <div><b>📱 ${esc(d.name)}</b>${badge}<div class="muted" style="margin-top:3px;">${esc(sub)}</div></div>
+        <button class="primary" onclick="scanDevice(${idx})">🔍 扫描全部照片</button>
+      </div>`;
+  }).join("");
+  window._devices = devs;
+}
+
+async function scanDevice(idx) {
+  await saveSharedConfig(true);
+  const dev = window._devices[idx];
+  document.getElementById("planBadge").textContent = `正在扫描 ${dev.name}...`;
+  document.getElementById("btnStartImport").disabled = true;
+  document.getElementById("planBox").style.display = "none";
+  document.getElementById("handoffBanner").style.display = "none";
+  const r = await apiPost("/api/import/scan", { source_type: dev.mode || "afc", device_path: dev.path, device_name: dev.name });
+  if (!r.ok) { alert(r.message); return; }
+  pollImportStatus();
+}
+
+async function scanLocal() {
+  await saveSharedConfig(true);
+  const p = document.getElementById("localPath").value.trim();
+  if (!p) { alert("请先选择目录"); return; }
+  document.getElementById("btnStartImport").disabled = true;
+  document.getElementById("planBox").style.display = "none";
+  const r = await apiPost("/api/import/scan", { source_type: "local", local_path: p });
+  if (!r.ok) { alert(r.message); return; }
+  pollImportStatus();
+}
+
+function renderPlan(res) {
+  document.getElementById("planBadge").textContent = `设备：${res.device_name}`;
+  const pb = document.getElementById("planBox");
+  pb.style.display = "grid";
+  pb.innerHTML = `
+    <div class="stat-box"><div class="lbl">穿透子目录</div><div class="num">${res.folder_count}</div></div>
+    <div class="stat-box"><div class="lbl">总文件数</div><div class="num">${res.total_files}</div></div>
+    <div class="stat-box" style="border-color:var(--ok)"><div class="lbl">待提取新文件</div><div class="num" style="color:#86efac">${res.new_count}</div><div class="muted">${res.new_mb} MB</div></div>
+    <div class="stat-box"><div class="lbl">已存在跳过</div><div class="num">${res.already_imported}</div></div>
+    <div class="stat-box"><div class="lbl">忽略 .aae/其他</div><div class="num">${res.skipped_aae + res.skipped_unsupported + res.skipped_live}</div></div>
+  `;
+  const fh = document.getElementById("folderHint");
+  if (res.sample_folders && res.sample_folders.length) {
+    fh.style.display = "block";
+    fh.textContent = "目录示例：" + res.sample_folders.join("、");
+  }
+  document.getElementById("btnStartImport").disabled = res.new_count === 0;
+}
+
+async function startImport() {
+  await saveSharedConfig(true);
+  if (document.getElementById("cfgDelSource").checked) {
+    if (!confirm("你已开启【归档校验成功后自动删除来源原图】，确认继续？")) return;
+  }
+  document.getElementById("handoffBanner").style.display = "none";
+  const r = await apiPost("/api/import/start", {});
+  if (!r.ok) { alert(r.message); return; }
+  pollImportStatus();
+}
+
+async function pollImportStatus() {
+  clearTimeout(impPoll);
+  const st = await apiGet("/api/import/status");
+  document.getElementById("dotImport").classList.toggle("on", !!st.running);
+  document.getElementById("stPhoto").textContent = st.archived_photo;
+  document.getElementById("stVideo").textContent = st.archived_video;
+  document.getElementById("stSS").textContent = st.archived_screenshot;
+  document.getElementById("stLive").textContent = st.archived_livephoto;
+  document.getElementById("stDup").textContent = st.skipped_dup;
+  document.getElementById("stDel").textContent = st.deleted_source || 0;
+  document.getElementById("stErr").textContent = st.errors;
+
+  const pct = st.total > 0 ? Math.min(100, Math.round((st.done / st.total) * 100)) : (st.running ? 4 : 0);
+  document.getElementById("impBar").style.width = pct + "%";
+  document.getElementById("impMsg").textContent = st.running
+    ? (st.phase === "scanning" || st.phase === "deduping" ? st.message : `进度 ${st.done}/${st.total} (${pct}%) · ${st.current_file}`)
+    : st.message;
+  document.getElementById("btnStartImport").style.display = st.running ? "none" : "inline-block";
+  document.getElementById("btnStopImport").style.display = st.running ? "inline-block" : "none";
+
+  if (!st.running && st.scan_plan) renderPlan(st.scan_plan);
+  if (st.recent_logs && st.recent_logs.length) {
+    const lb = document.getElementById("impLogBox");
+    lb.textContent = st.recent_logs.join("\n");
+    lb.scrollTop = lb.scrollHeight;
+  }
+  if (!st.running && st.phase === "done" && st.archived_screenshot > 0) {
+    document.getElementById("handoffBanner").style.display = "flex";
+    document.getElementById("handoffText").textContent = `✨ 本次新分流了 ${st.archived_screenshot} 张截屏到截屏目录！`;
+  }
+  if (st.running) {
+    impWasRunning = true;
+    impPoll = setTimeout(pollImportStatus, 700);
+  } else if (impWasRunning) {
+    impWasRunning = false;
+    if (st.phase === "done") loadImportHistory();
+  }
+}
+
+async function loadImportHistory() {
+  const h = await apiGet("/api/import/history");
+  document.getElementById("histTotal").textContent = `累计归档 ${h.total} 个文件`;
+  const tb = document.getElementById("histBody");
+  if (!h.recent || !h.recent.length) return;
+  const map = { photo: "照片", video: "视频", screenshot: "截屏", live_photo: "实况" };
+  tb.innerHTML = h.recent.map(r => `
+    <tr><td class="muted">${esc(r.imported_at)}</td><td><span class="tag t-${r.category}">${map[r.category]||r.category}</span></td>
+    <td>${esc(r.capture_year)}</td><td>${esc(r.orig_name)}</td><td class="muted">${esc(r.dest_path)}</td></tr>
+  `).join("");
+}
+
+document.getElementById("btnRefreshDev").addEventListener("click", refreshDevices);
+document.getElementById("btnScanLocal").addEventListener("click", scanLocal);
+document.getElementById("btnStartImport").addEventListener("click", startImport);
+document.getElementById("btnStopImport").addEventListener("click", () => apiPost("/api/import/stop", {}));
+document.getElementById("btnHandoffTriage").addEventListener("click", () => {
+  switchTab("triage");
+  document.getElementById("triScanPath").value = document.getElementById("cfgScreenshotDir").value.trim();
+  document.getElementById("triScanDrawer").classList.add("open");
+  document.getElementById("btnTriStart").click();
+});
+
+// ==================== TAB 2: AI SCREENSHOT TRIAGE ====================
+const BUCKET_SHORT = { A_trash: "A 垃圾", B_info: "B 资讯", C_social: "C 社交", D_memory: "D 纪念", E_photo: "E 实拍" };
+const TRI_PAGE = 120;
+let tri = {
+  bucket: "all", decision: "all", sort: "score_asc", q: "", compact: false,
+  page: 1, items: [], modalIndex: -1, undoStack: [], scanWasRunning: false, lastDone: 0, pollTimer: null,
+};
+
+function syncTriProviderUi() {
+  const p = document.getElementById("triProvider").value;
+  document.getElementById("triCloudOpts").style.display = p === "offline" ? "none" : "flex";
+  document.getElementById("triBaseUrl").style.display = p === "openai" ? "block" : "none";
+}
+document.getElementById("triProvider").addEventListener("change", syncTriProviderUi);
+document.getElementById("btnToggleTriScan").addEventListener("click", () => document.getElementById("triScanDrawer").classList.toggle("open"));
+
+async function triFetchStats() {
+  const s = await apiGet("/api/triage/stats");
+  const b = s.buckets || {}, d = s.decisions || {};
+  document.getElementById("triStatsBar").innerHTML = `
+    <span class="stat-pill">在库 <b>${s.total}</b></span>
+    <span class="stat-pill">A垃圾 <b>${b.A_trash||0}</b></span>
+    <span class="stat-pill">B资讯 <b>${b.B_info||0}</b></span>
+    <span class="stat-pill">C社交 <b>${b.C_social||0}</b></span>
+    <span class="stat-pill">D纪念 <b>${b.D_memory||0}</b></span>
+    <span class="stat-pill">E实拍 <b>${b.E_photo||0}</b></span>
+    <span class="stat-pill" style="border-color:rgba(239,68,68,.55)">待清理 <b>${d.trash||0}</b> (${s.trash_mb} MB)</span>
+    <span class="stat-pill" style="border-color:rgba(34,197,94,.55)">保留 <b>${d.keep||0}</b></span>
+  `;
+}
+
+async function triFetchItems(reset = true) {
+  const qs = new URLSearchParams({ bucket: tri.bucket, decision: tri.decision, sort: tri.sort, q: tri.q });
+  const data = await apiGet(`/api/triage/items?${qs}`);
+  tri.items = data.items || [];
+  if (reset) tri.page = 1;
+  triRenderGrid();
+}
+
+function triRenderGrid() {
+  const grid = document.getElementById("triGrid");
+  grid.className = tri.compact ? "tgrid compact" : "tgrid";
+  if (!tri.items.length) {
+    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:60px;color:var(--muted)">当前筛选无图片。点击上方「▶ 扫描设置 / 开始 AI 扫描」即可开始分析！</div>`;
+    document.getElementById("triPager").innerHTML = "";
+    return;
+  }
+  const totalPages = Math.max(1, Math.ceil(tri.items.length / TRI_PAGE));
+  if (tri.page > totalPages) tri.page = totalPages;
+  const start = (tri.page - 1) * TRI_PAGE;
+  const slice = tri.items.slice(start, start + TRI_PAGE);
+
+  grid.innerHTML = slice.map((it, i) => {
+    const idx = start + i;
+    const decCls = it.decision === "trash" ? "dec-trash" : (it.decision === "keep" ? "dec-keep" : "");
+    const ribbon = it.decision === "trash" ? `<span class="dec-ribbon trash">待清理</span>` : (it.decision === "keep" ? `<span class="dec-ribbon keep">保留</span>` : "");
+    const src = it.thumb_name ? `/thumb/${encodeURIComponent(it.thumb_name)}` : `/full/${it.id}`;
+    return `
+      <div class="tcard ${decCls}">
+        <div class="thumb-wrap" onclick="openModal(${idx})">
+          <img loading="lazy" src="${src}" alt="${esc(it.filename)}" />
+          <div class="badge-row">
+            <span class="badge b-${it.bucket}">${BUCKET_SHORT[it.bucket]||it.bucket}</span>
+            <span class="badge score-badge">★${it.keep_score}</span>
+          </div>
+          ${ribbon}
+        </div>
+        <div class="tcard-body">
+          <div class="summary">${esc(it.summary || it.filename)}</div>
+          <div class="reason">${esc(it.reason || "")}</div>
+        </div>
+        <div class="tcard-actions">
+          <button class="btn-trash" onclick="triQuick(${idx},'trash')">✕ 清理</button>
+          <button class="btn-keep" onclick="triQuick(${idx},'keep')">✓ 保留</button>
+        </div>
+      </div>`;
+  }).join("");
+
+  document.getElementById("triPager").innerHTML = `
+    <button ${tri.page<=1?"disabled":""} onclick="triPage(${tri.page-1})">上一页</button>
+    <span class="muted">第 ${tri.page} / ${totalPages} 页（共 ${tri.items.length} 张）</span>
+    <button ${tri.page>=totalPages?"disabled":""} onclick="triPage(${tri.page+1})">下一页</button>
+  `;
+}
+function triPage(p) { tri.page = p; triRenderGrid(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+
+async function triUpdate(item, patch, recordUndo = true) {
+  if (recordUndo) {
+    tri.undoStack.push({ id: item.id, prevDecision: item.decision, prevBucket: item.bucket });
+    if (tri.undoStack.length > 100) tri.undoStack.shift();
+  }
+  await apiPost("/api/triage/update", { id: item.id, ...patch });
+  Object.assign(item, patch);
+  triFetchStats();
+  triRenderGrid();
+}
+async function triQuick(idx, dec) {
+  const it = tri.items[idx]; if (!it) return;
+  await triUpdate(it, { decision: it.decision === dec ? "pending" : dec });
+}
+
+function openModal(idx) {
+  if (idx < 0 || idx >= tri.items.length) return;
+  tri.modalIndex = idx;
+  const it = tri.items[idx];
+  document.getElementById("modal").classList.add("open");
+  document.getElementById("modalImg").src = `/full/${it.id}`;
+  document.getElementById("modalTitle").textContent = `${idx + 1} / ${tri.items.length}`;
+  document.getElementById("modalBadges").innerHTML = `
+    <span class="badge b-${it.bucket}">${BUCKET_SHORT[it.bucket]||it.bucket}</span>
+    <span class="badge score-badge">★${it.keep_score}</span>
+    <span class="badge" style="background:#334155">${it.decision==="trash"?"待清理":(it.decision==="keep"?"保留":"未决定")}</span>`;
+  document.getElementById("modalSummary").textContent = it.summary || it.filename;
+  document.getElementById("modalReason").textContent = "理由：" + (it.reason || "—");
+  document.getElementById("modalMeta").innerHTML = `${esc(it.filename)} · ${it.width}×${it.height} · ${(it.size_bytes/1024).toFixed(0)} KB<br/>${esc(it.path)}`;
+  document.getElementById("modalOcr").textContent = it.ocr_text || "（视觉模型直接识别，无 OCR 文本）";
+}
+function closeModal() { tri.modalIndex = -1; document.getElementById("modal").classList.remove("open"); }
+async function modalDecide(dec) {
+  const it = tri.items[tri.modalIndex]; if (!it) return;
+  await triUpdate(it, { decision: dec });
+  if (tri.modalIndex + 1 < tri.items.length) openModal(tri.modalIndex + 1);
+  else { showToast("已到当前列表最后一张"); openModal(tri.modalIndex); }
+}
+async function modalBucket(b) {
+  const it = tri.items[tri.modalIndex]; if (!it) return;
+  await triUpdate(it, { bucket: b });
+  openModal(tri.modalIndex);
+  showToast("已改分桶：" + BUCKET_SHORT[b]);
+}
+async function modalRecycleNow() {
+  const it = tri.items[tri.modalIndex]; if (!it) return;
+  if (!confirm(`确认将 ${it.filename} 移入 Windows 回收站？`)) return;
+  await apiPost("/api/triage/apply_recycle", { ids: [it.id] });
+  tri.items.splice(tri.modalIndex, 1);
+  triFetchStats(); triRenderGrid();
+  if (!tri.items.length) closeModal(); else openModal(Math.min(tri.modalIndex, tri.items.length - 1));
+  showToast("已移入 Windows 回收站");
+}
+async function triUndo() {
+  const last = tri.undoStack.pop(); if (!last) { showToast("没有可撤销的标记"); return; }
+  await apiPost("/api/triage/update", { id: last.id, decision: last.prevDecision, bucket: last.prevBucket });
+  const it = tri.items.find(x => x.id === last.id);
+  if (it) { it.decision = last.prevDecision; it.bucket = last.prevBucket; }
+  triFetchStats(); triRenderGrid();
+  if (tri.modalIndex >= 0 && it) openModal(tri.items.indexOf(it));
+  showToast("已撤销上一步");
+}
+
+document.getElementById("btnTriStart").addEventListener("click", async () => {
+  const r = await apiPost("/api/triage/start_scan", {
+    path: document.getElementById("triScanPath").value.trim(),
+    provider: document.getElementById("triProvider").value,
+    model: document.getElementById("triModel").value.trim(),
+    api_key: document.getElementById("triApiKey").value.trim(),
+    base_url: document.getElementById("triBaseUrl").value.trim(),
+    limit: parseInt(document.getElementById("triLimit").value || "0", 10),
+    upgrade_offline: document.getElementById("triUpgrade").checked,
+  });
+  if (!r.ok) { alert("启动失败：" + r.message); return; }
+  showToast("AI 扫描已启动...");
+  pollTriScan();
+});
+document.getElementById("btnTriStop").addEventListener("click", () => apiPost("/api/triage/stop_scan", {}));
+
+async function pollTriScan() {
+  clearTimeout(tri.pollTimer);
+  const st = await apiGet("/api/triage/scan_status");
+  document.getElementById("dotTriage").classList.toggle("on", !!st.running);
+  const pct = st.todo > 0 ? Math.min(100, Math.round((st.done / st.todo) * 100)) : (st.running ? 4 : 0);
+  document.getElementById("triScanBar").style.width = pct + "%";
+  document.getElementById("triScanMsg").textContent = st.running
+    ? (st.todo > 0 ? `${st.message} | ${st.done}/${st.todo} (${pct}%) · ${st.rate} 张/秒 · 剩余 ~${st.eta_sec}s` : st.message)
+    : st.message + (st.last_error ? `（错误：${st.last_error}）` : "");
+  document.getElementById("btnTriStart").style.display = st.running ? "none" : "inline-block";
+  document.getElementById("btnTriStop").style.display = st.running ? "inline-block" : "none";
+
+  if (st.running) {
+    tri.scanWasRunning = true;
+    document.getElementById("triScanDrawer").classList.add("open");
+    if (activeTab === "triage") {
+      await triFetchStats();
+      if (st.done > tri.lastDone && tri.modalIndex < 0) { tri.lastDone = st.done; await triFetchItems(false); }
+    }
+    tri.pollTimer = setTimeout(pollTriScan, 1000);
+  } else if (tri.scanWasRunning) {
+    tri.scanWasRunning = false; tri.lastDone = st.done;
+    await triFetchStats(); await triFetchItems(false);
+    showToast(st.message, 5000);
+  }
+}
+
+document.querySelectorAll("#triBucketTabs button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("#triBucketTabs button").forEach(x => x.classList.remove("active"));
+  b.classList.add("active"); tri.bucket = b.dataset.bucket; triFetchItems(true);
+}));
+document.getElementById("triDecFilter").addEventListener("change", e => { tri.decision = e.target.value; triFetchItems(true); });
+document.getElementById("triSort").addEventListener("change", e => { tri.sort = e.target.value; triFetchItems(true); });
+let tSearch = null;
+document.getElementById("triSearch").addEventListener("input", e => {
+  clearTimeout(tSearch); tSearch = setTimeout(() => { tri.q = e.target.value.trim(); triFetchItems(true); }, 250);
+});
+document.getElementById("btnTriDensity").addEventListener("click", () => { tri.compact = !tri.compact; triRenderGrid(); });
+
+async function triBatch(dec) {
+  if (!tri.items.length) return;
+  const lbl = dec === "trash" ? "待清理" : "保留";
+  if (!confirm(`将当前筛选的 ${tri.items.length} 张全部标为【${lbl}】？`)) return;
+  await apiPost("/api/triage/batch_decision", { ids: tri.items.map(x => x.id), decision: dec });
+  tri.items.forEach(x => x.decision = dec);
+  triFetchStats(); triRenderGrid(); showToast(`已标记 ${tri.items.length} 张为【${lbl}】`);
+}
+document.getElementById("btnTriBatchTrash").addEventListener("click", () => triBatch("trash"));
+document.getElementById("btnTriBatchKeep").addEventListener("click", () => triBatch("keep"));
+
+document.getElementById("btnTriRecycle").addEventListener("click", async () => {
+  const dry = await apiPost("/api/triage/apply_recycle", { dry_run: true });
+  if (!dry.count) { alert("没有标为【待清理】的图片"); return; }
+  if (!confirm(`将 ${dry.count} 张待清理图片（${dry.mb} MB）移入 Windows 回收站？`)) return;
+  const res = await apiPost("/api/triage/apply_recycle", { dry_run: false });
+  showToast(`已将 ${res.recycled_count} 张（${res.freed_mb} MB）移入回收站`, 5000);
+  await triFetchStats(); await triFetchItems(true);
+});
+
+document.getElementById("btnTriBuckets").addEventListener("click", async () => {
+  const ch = prompt("选择整理方式：\n1 = 按 A/B/C/D/E 五个分桶建子目录\n2 = 按「精选回忆截图 / 待删冷宫」两个目录", "1");
+  if (!ch) return;
+  const mode = ch.trim() === "2" ? "keep_cold" : "buckets";
+  const dry = await apiPost("/api/triage/apply_buckets", { mode, dry_run: true });
+  if (!dry.to_move) { alert("全部已在对应分桶目录中"); return; }
+  if (!confirm(`确认移动 ${dry.to_move} 张图片到对应分桶子目录？`)) return;
+  const res = await apiPost("/api/triage/apply_buckets", { mode, dry_run: false });
+  showToast(`已整理移动 ${res.moved_count} 张`, 5000);
+  await triFetchItems(false);
+});
+document.getElementById("btnTriExport").addEventListener("click", async () => {
+  const d = await apiPost("/api/triage/export", {});
+  showToast(`已导出 CSV：${d.csv}`, 5000);
+});
+
+// ==================== TAB 3: TRUE-DATE RE-SORT ====================
+let resortPoll = null;
+document.getElementById("btnResortScan").addEventListener("click", async () => {
+  const root = document.getElementById("resortRoot").value.trim();
+  if (!root) { alert("请先选择目录"); return; }
+  document.getElementById("btnResortApply").disabled = true;
+  document.getElementById("resortTableWrap").style.display = "none";
+  document.getElementById("resortTrans").style.display = "none";
+  const r = await apiPost("/api/resort/scan", { root_dir: root });
+  if (!r.ok) { alert(r.message); return; }
+  pollResort();
+});
+document.getElementById("btnResortApply").addEventListener("click", async () => {
+  const st = await apiGet("/api/resort/status");
+  if (!st.misplaced_count) return;
+  if (!confirm(`确认将 ${st.misplaced_count} 个错位文件按真实日期重新归位？`)) return;
+  const r = await apiPost("/api/resort/apply", { sync_mtime: document.getElementById("cfgSyncMtime").checked });
+  if (!r.ok) { alert(r.message); return; }
+  pollResort();
+});
+document.getElementById("btnResortStop").addEventListener("click", () => apiPost("/api/resort/stop", {}));
+
+async function pollResort() {
+  clearTimeout(resortPoll);
+  const st = await apiGet("/api/resort/status");
+  document.getElementById("dotResort").classList.toggle("on", !!st.running);
+  const pct = st.total > 0 ? Math.min(100, Math.round((st.done / st.total) * 100)) : (st.running ? 4 : 0);
+  document.getElementById("resortBar").style.width = pct + "%";
+  document.getElementById("resortMsg").textContent = st.message;
+  document.getElementById("btnResortScan").disabled = st.running;
+  document.getElementById("btnResortStop").style.display = st.running ? "inline-block" : "none";
+  document.getElementById("btnResortApply").disabled = st.running || !(st.phase === "scan_done" && st.misplaced_count > 0);
+  if (!st.running && st.phase === "scan_done") {
+    const tr = st.transitions || {}, keys = Object.keys(tr);
+    const te = document.getElementById("resortTrans");
+    if (keys.length) { te.style.display = "flex"; te.innerHTML = keys.map(k => `<span class="tag t-video">${esc(k)}: ${tr[k]}</span>`).join(""); }
+    if (st.samples && st.samples.length) {
+      document.getElementById("resortTableWrap").style.display = "block";
+      document.getElementById("resortBody").innerHTML = st.samples.map(s => `
+        <tr><td>${esc(s.cur_year)}</td><td><b style="color:#86efac">${esc(s.true_year)}</b></td>
+        <td class="muted">${esc(s.true_dt)}</td><td class="muted">${esc(s.source)}</td><td>${esc(s.filename)}</td></tr>`).join("");
+    }
+  }
+  if (st.running) resortPoll = setTimeout(pollResort, 600);
+}
+
+// Keyboard shortcuts in Lightbox
+document.addEventListener("keydown", e => {
+  if (document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+  if (tri.modalIndex >= 0) {
+    if (e.key === "Escape") closeModal();
+    else if (e.key === "a" || e.key === "A" || e.key === "ArrowLeft") { e.preventDefault(); modalDecide("trash"); }
+    else if (e.key === "d" || e.key === "D" || e.key === "ArrowRight") { e.preventDefault(); modalDecide("keep"); }
+    else if (e.key === "s" || e.key === "S" || e.key === "ArrowDown") { e.preventDefault(); if (tri.modalIndex+1<tri.items.length) openModal(tri.modalIndex+1); }
+    else if (e.key === "1") modalBucket("A_trash");
+    else if (e.key === "2") modalBucket("B_info");
+    else if (e.key === "3") modalBucket("C_social");
+    else if (e.key === "4") modalBucket("D_memory");
+    else if (e.key === "5") modalBucket("E_photo");
+    else if (e.key === "z" || e.key === "Z") triUndo();
+  }
+});
+
+(async () => {
+  await loadSharedConfig();
+  await refreshDevices();
+  await loadImportHistory();
+  pollImportStatus();
+  pollTriScan();
+  pollResort();
+})();
+</script>
+</body>
+</html>
