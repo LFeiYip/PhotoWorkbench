@@ -185,6 +185,27 @@
     background: #1e293b; border: 1px solid var(--accent); color: #fff;
     padding: 10px 16px; border-radius: 10px; font-size: 13px; display: none; max-width: 500px; word-break: break-all;
   }
+
+  /* Tab 4: Duplicate Group Cards */
+  .dgroup {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .dgroup-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+  .dgroup-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .ditem {
+    background: var(--panel2); border: 2px solid var(--ok); border-radius: 10px;
+    overflow: hidden; display: flex; flex-direction: column; transition: all .12s;
+  }
+  .ditem.trash { border-color: var(--err); opacity: 0.78; }
+  .ditem-thumb {
+    aspect-ratio: 4 / 3; background: #090b10; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; position: relative;
+  }
+  .ditem-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ditem-body { padding: 8px 10px; font-size: 12px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+  .ditem-path { font-size: 11px; color: var(--muted); word-break: break-all; line-height: 1.3; }
+  .ditem-btn { width: 100%; border-radius: 0; border: none; border-top: 1px solid var(--border); padding: 7px; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -198,6 +219,7 @@
     <button class="nav-tab active" data-tab="import"><span class="dot" id="dotImport"></span>📱 手机导入归档</button>
     <button class="nav-tab" data-tab="triage"><span class="dot" id="dotTriage"></span>✨ AI 截图与杂图清理</button>
     <button class="nav-tab" data-tab="resort"><span class="dot" id="dotResort"></span>🕒 真实日期重排</button>
+    <button class="nav-tab" data-tab="dedup"><span class="dot" id="dotDedup"></span>🔍 查重清理</button>
   </div>
 </nav>
 
@@ -404,6 +426,62 @@
       </div>
     </section>
   </div>
+</div>
+
+<!-- ===================== TAB 4: DUPLICATE FINDER ===================== -->
+<div id="tab-dedup" class="tab-panel">
+  <div class="triage-header">
+    <div class="row">
+      <input type="text" id="dedupRoot" list="dedupPresets" style="flex:1;min-width:260px;" value="C:\Users\10508\OneDrive\圖片\02_手机照片" placeholder="选择要查重的文件夹" />
+      <datalist id="dedupPresets">
+        <option value="C:\Users\10508\OneDrive\圖片\02_手机照片"></option>
+        <option value="C:\Users\10508\OneDrive\圖片\02_手机照片\手机截图与APP保存"></option>
+        <option value="C:\Users\10508\OneDrive\圖片\01_相机原片"></option>
+        <option value="C:\Users\10508\OneDrive\圖片"></option>
+      </datalist>
+      <button onclick="pickInto('dedupRoot')">📂 选择文件夹</button>
+      <select id="dedupMode">
+        <option value="both" selected>精确 + 视觉相似（全面）</option>
+        <option value="exact">仅 100% 字节精确去重（极速，含视频/RAW）</option>
+        <option value="visual">仅视觉相似去重（跨格式/压缩图）</option>
+      </select>
+      <label class="muted" style="display:flex;align-items:center;gap:6px;">
+        视觉相似度 <b id="simVal">94%</b>
+        <input type="range" id="dedupSim" min="86" max="100" value="94" style="width:96px;padding:0;" />
+      </label>
+      <label class="chk"><input type="checkbox" id="dedupVid" checked /> 含视频</label>
+      <label class="chk"><input type="checkbox" id="dedupRaw" checked /> 含 RAW</label>
+      <button id="btnDedupScan" class="primary">🔍 开始查重</button>
+      <button id="btnDedupStop" class="danger" style="display:none;">⏹ 停止</button>
+    </div>
+
+    <div class="row">
+      <div class="bar-wrap" style="flex:1;"><div id="dedupBar" class="bar-fill"></div></div>
+      <span id="dedupMsg" class="muted">就绪</span>
+    </div>
+
+    <div class="row" style="justify-content:space-between;">
+      <div class="row">
+        <select id="dedupKind">
+          <option value="all">显示：全部重复组</option>
+          <option value="exact">仅精确字节重复 (100%)</option>
+          <option value="visual">仅视觉相似组</option>
+        </select>
+        <select id="dedupRule">
+          <option value="best_quality">智能规则：保留最高画质 / 最大体积</option>
+          <option value="clean_name">智能规则：优先保留干净原名（删 _s231/_merge 等）</option>
+          <option value="oldest">智能规则：保留最早拍摄/修改</option>
+          <option value="newest">智能规则：保留最新</option>
+        </select>
+        <input type="text" id="dedupPrefKw" style="width:175px;" placeholder="优先保留目录词(如 2025)" />
+        <button id="btnDedupRule">⚡ 应用规则</button>
+      </div>
+      <button id="btnDedupRecycle" class="danger">🗑️ 将已勾选副本移入回收站</button>
+    </div>
+  </div>
+
+  <div id="dedupList"></div>
+  <div id="dedupPager" class="pager"></div>
 </div>
 
 <!-- ===================== LIGHTBOX MODAL (TAB 2) ===================== -->
@@ -956,6 +1034,132 @@ async function pollResort() {
   if (st.running) resortPoll = setTimeout(pollResort, 600);
 }
 
+// ==================== TAB 4: DUPLICATE FINDER ====================
+let dedupPoll = null, dedupWasRunning = false, dedupPage = 0;
+const DEDUP_PAGE_SIZE = 30;
+
+document.getElementById("dedupSim").addEventListener("input", e => {
+  document.getElementById("simVal").textContent = e.target.value + "%";
+});
+
+document.getElementById("btnDedupScan").addEventListener("click", async () => {
+  const root = document.getElementById("dedupRoot").value.trim();
+  if (!root) { alert("请先选择要查重的文件夹"); return; }
+  document.getElementById("dedupList").innerHTML = "";
+  const r = await apiPost("/api/dedup/scan", {
+    root_dir: root,
+    mode: document.getElementById("dedupMode").value,
+    similarity: parseInt(document.getElementById("dedupSim").value, 10),
+    include_videos: document.getElementById("dedupVid").checked,
+    include_raw: document.getElementById("dedupRaw").checked,
+    rule: document.getElementById("dedupRule").value,
+    prefer_keyword: document.getElementById("dedupPrefKw").value.trim(),
+  });
+  if (!r.ok) { alert(r.message); return; }
+  dedupPage = 0;
+  pollDedup();
+});
+
+document.getElementById("btnDedupStop").addEventListener("click", () => apiPost("/api/dedup/stop", {}));
+document.getElementById("dedupKind").addEventListener("change", () => { dedupPage = 0; loadDedupGroups(); });
+
+document.getElementById("btnDedupRule").addEventListener("click", async () => {
+  const res = await apiPost("/api/dedup/apply_rule", {
+    rule: document.getElementById("dedupRule").value,
+    prefer_keyword: document.getElementById("dedupPrefKw").value.trim(),
+  });
+  showToast(`已按规则重新勾选：共 ${res.selected_count} 个副本（${res.selected_mb} MB）`);
+  loadDedupGroups();
+});
+
+document.getElementById("btnDedupRecycle").addEventListener("click", async () => {
+  const dry = await apiPost("/api/dedup/recycle", { dry_run: true });
+  if (!dry.count) { alert("目前没有勾选要清理的重复副本"); return; }
+  if (!confirm(`确认将已勾选的 ${dry.count} 个重复副本（约 ${dry.mb} MB）安全移入 Windows 回收站？\n（每组均强制至少保留 1 份原图，日志写入 data/dedup_log.jsonl）`)) return;
+  const res = await apiPost("/api/dedup/recycle", { dry_run: false });
+  showToast(`清理完成！已将 ${res.recycled_count} 个副本（${res.freed_mb} MB）移入 Windows 回收站`, 5000);
+  await pollDedup();
+  await loadDedupGroups();
+});
+
+async function pollDedup() {
+  clearTimeout(dedupPoll);
+  const st = await apiGet("/api/dedup/status");
+  document.getElementById("dotDedup").classList.toggle("on", !!st.running);
+  const pct = st.total > 0 ? Math.min(100, Math.round((st.done / st.total) * 100)) : (st.running ? 4 : 0);
+  document.getElementById("dedupBar").style.width = pct + "%";
+  document.getElementById("dedupMsg").textContent = st.message;
+  document.getElementById("btnDedupScan").disabled = st.running;
+  document.getElementById("btnDedupStop").style.display = st.running ? "inline-block" : "none";
+
+  if (st.running) {
+    dedupWasRunning = true;
+    dedupPoll = setTimeout(pollDedup, 700);
+  } else if (dedupWasRunning) {
+    dedupWasRunning = false;
+    loadDedupGroups();
+  }
+}
+
+async function loadDedupGroups() {
+  const kind = document.getElementById("dedupKind").value;
+  const data = await apiGet(`/api/dedup/groups?kind=${encodeURIComponent(kind)}&offset=${dedupPage * DEDUP_PAGE_SIZE}&limit=${DEDUP_PAGE_SIZE}`);
+  const box = document.getElementById("dedupList");
+  if (!data.groups || !data.groups.length) {
+    box.innerHTML = `<div style="text-align:center;padding:50px;color:var(--muted)">暂无重复组。点击上方「🔍 开始查重」扫描指定文件夹！</div>`;
+    document.getElementById("dedupPager").innerHTML = "";
+    return;
+  }
+  box.innerHTML = data.groups.map(g => {
+    const kindBadge = g.kind === "exact"
+      ? `<span class="tag t-screenshot">100% 字节完全一致</span>`
+      : `<span class="tag t-live_photo">视觉相似 ~${g.similarity}%</span>`;
+    const wasteMB = (g.waste_bytes / 1024 / 1024).toFixed(2);
+    const itemsHtml = g.items.map(it => {
+      const szStr = it.size_bytes >= 1024 * 1024 ? (it.size_bytes / 1024 / 1024).toFixed(2) + " MB" : (it.size_bytes / 1024).toFixed(0) + " KB";
+      const dimStr = it.width > 0 ? `${it.width}×${it.height}` : it.ext.toUpperCase();
+      const dtStr = new Date(it.mtime * 1000).toLocaleDateString();
+      const thumbHtml = it.thumb_name
+        ? `<img loading="lazy" src="/dedup_thumb/${encodeURIComponent(it.thumb_name)}" alt="${esc(it.filename)}" />`
+        : `<span class="muted">${esc(it.ext.toUpperCase())}</span>`;
+      const isTrash = !!it.selected_for_trash;
+      const btnCls = isTrash ? "btn-trash" : "btn-keep";
+      const btnTxt = isTrash ? "✕ 已勾选（移入回收站）" : "✓ 保留此份";
+      return `
+        <div class="ditem ${isTrash ? "trash" : ""}">
+          <div class="ditem-thumb">${thumbHtml}</div>
+          <div class="ditem-body">
+            <div><b>${esc(it.filename)}</b></div>
+            <div class="muted">${dimStr} · ${szStr} · ${dtStr}</div>
+            <div class="ditem-path">${esc(it.rel_path)}</div>
+          </div>
+          <button class="ditem-btn ${btnCls}" onclick="toggleDedupItem(${g.group_id}, '${encodeURIComponent(it.path)}', ${!isTrash})">${btnTxt}</button>
+        </div>`;
+    }).join("");
+    return `
+      <div class="dgroup">
+        <div class="dgroup-head">
+          <div><b>第 #${g.group_id} 组</b> ${kindBadge} <span class="muted">共 ${g.items.length} 份 · 可省 ${wasteMB} MB</span></div>
+        </div>
+        <div class="dgroup-items">${itemsHtml}</div>
+      </div>`;
+  }).join("");
+
+  const totalPages = Math.max(1, Math.ceil(data.total_groups / DEDUP_PAGE_SIZE));
+  document.getElementById("dedupPager").innerHTML = `
+    <button ${dedupPage <= 0 ? "disabled" : ""} onclick="dedupPage--;loadDedupGroups();window.scrollTo({top:0,behavior:'smooth'});">上一页</button>
+    <span class="muted">第 ${dedupPage + 1} / ${totalPages} 页（共 ${data.total_groups} 组）</span>
+    <button ${dedupPage + 1 >= totalPages ? "disabled" : ""} onclick="dedupPage++;loadDedupGroups();window.scrollTo({top:0,behavior:'smooth'});">下一页</button>
+  `;
+}
+
+async function toggleDedupItem(gid, encPath, nextSelected) {
+  const path = decodeURIComponent(encPath);
+  const res = await apiPost("/api/dedup/toggle", { group_id: gid, path, selected: nextSelected });
+  if (!res.ok) { alert(res.error || "操作被阻止"); return; }
+  loadDedupGroups();
+}
+
 // Keyboard shortcuts in Lightbox
 document.addEventListener("keydown", e => {
   if (document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
@@ -980,6 +1184,7 @@ document.addEventListener("keydown", e => {
   pollImportStatus();
   pollTriScan();
   pollResort();
+  pollDedup();
 })();
 </script>
 </body>

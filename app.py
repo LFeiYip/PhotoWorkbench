@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, List
 
 import core_archive as ca
+import core_dedup as cd
 import core_triage as ct
 
 APP_DIR = Path(__file__).resolve().parent
@@ -34,6 +35,7 @@ def make_handler(
     tri_conn: Any,
     tri_lock: threading.Lock,
     tri_scan_mgr: ct.ScanManager,
+    dedup_mgr: cd.DedupManager,
 ):
     class WorkbenchHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
@@ -236,6 +238,33 @@ def make_handler(
                 self.send_json(resort_mgr.get_status())
                 return
 
+            # ---------- Tab 4: Duplicate Finder ----------
+            if path == "/api/dedup/status":
+                self.send_json(dedup_mgr.get_status())
+                return
+
+            if path == "/api/dedup/groups":
+                kind = (qs.get("kind") or ["all"])[0]
+                offset = int((qs.get("offset") or ["0"])[0])
+                limit = int((qs.get("limit") or ["60"])[0])
+                self.send_json(dedup_mgr.get_groups(kind=kind, offset=offset, limit=limit))
+                return
+
+            if path.startswith("/dedup_thumb/"):
+                name = os.path.basename(path[len("/dedup_thumb/") :])
+                fp = cd.DEDUP_THUMBS / name
+                if fp.exists():
+                    data = fp.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Cache-Control", "max-age=86400")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+                self.send_error(404)
+                return
+
             self.send_error(404)
 
         def do_POST(self) -> None:
@@ -389,6 +418,47 @@ def make_handler(
                 self.send_json({"ok": True})
                 return
 
+            # ---------- Tab 4: Duplicate Finder ----------
+            if path == "/api/dedup/scan":
+                ok, msg = dedup_mgr.start_scan(
+                    root_dir=body.get("root_dir", ""),
+                    mode=body.get("mode", "both"),
+                    similarity=int(body.get("similarity", 94)),
+                    include_videos=bool(body.get("include_videos", True)),
+                    include_raw=bool(body.get("include_raw", True)),
+                    rule=body.get("rule", "best_quality"),
+                    prefer_keyword=body.get("prefer_keyword", ""),
+                )
+                self.send_json({"ok": ok, "message": msg}, status=200 if ok else 400)
+                return
+
+            if path == "/api/dedup/stop":
+                dedup_mgr.stop()
+                self.send_json({"ok": True})
+                return
+
+            if path == "/api/dedup/apply_rule":
+                res = dedup_mgr.apply_rule(
+                    rule=body.get("rule", "best_quality"),
+                    prefer_keyword=body.get("prefer_keyword", ""),
+                )
+                self.send_json(res)
+                return
+
+            if path == "/api/dedup/toggle":
+                res = dedup_mgr.toggle_item(
+                    group_id=int(body["group_id"]),
+                    path=body["path"],
+                    selected=bool(body["selected"]),
+                )
+                self.send_json(res, status=200 if res.get("ok") else 400)
+                return
+
+            if path == "/api/dedup/recycle":
+                res = dedup_mgr.recycle_selected(dry_run=bool(body.get("dry_run", False)))
+                self.send_json(res)
+                return
+
             self.send_error(404)
 
     return WorkbenchHandler
@@ -408,14 +478,15 @@ def main() -> None:
     tri_conn = ct.init_db()
     tri_lock = threading.Lock()
     tri_scan_mgr = ct.ScanManager(tri_conn, tri_lock)
+    dedup_mgr = cd.DedupManager()
 
     server = ThreadingHTTPServer(
         ("127.0.0.1", args.port),
-        make_handler(imp_conn, imp_lock, imp_mgr, resort_mgr, tri_conn, tri_lock, tri_scan_mgr),
+        make_handler(imp_conn, imp_lock, imp_mgr, resort_mgr, tri_conn, tri_lock, tri_scan_mgr, dedup_mgr),
     )
     url = f"http://127.0.0.1:{args.port}"
     print(f"[PhotoWorkbench] 统一工作台已启动: {url}")
-    print(f"[INFO] 原生 Apple AFC: {'可用' if ca.HAS_AFC else '未启用'} | PyAV 视频元数据: {'可用' if ca.HAS_PYAV else '未启用'}")
+    print(f"[INFO] 原生 Apple AFC: {'可用' if ca.HAS_AFC else '未启用'} | PyAV: {'可用' if ca.HAS_PYAV else '未启用'} | 查重引擎: 已就绪")
     if not args.no_open:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
@@ -424,6 +495,7 @@ def main() -> None:
         imp_mgr.stop()
         tri_scan_mgr.stop()
         resort_mgr.stop()
+        dedup_mgr.stop()
         server.server_close()
 
 
